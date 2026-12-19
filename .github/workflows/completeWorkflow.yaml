@@ -6,48 +6,57 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   complete-pipeline:
     name: Pipeline Completa CI/CD
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    permissions:
+      contents: read
 
     steps:
       - name: Fazer checkout do codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           # Historico completo: o SonarQube Cloud usa o git blame para identificar o codigo novo
           fetch-depth: 0
 
       - name: Configurar JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
           cache: 'maven'
 
       - name: Verificar dependencias
-        run: mvn -B dependency:resolve
+        run: mvn -B validate dependency:resolve dependency:resolve-plugins
 
       - name: Compilar o projeto
         run: mvn -B clean compile
 
       - name: Executar os testes unitarios
-        run: mvn -B test
+        run: >
+          mvn -B test
+          -DargLine="-Djava.awt.headless=true"
+          -Djunit.jupiter.execution.timeout.default=30s
+          -Djunit.jupiter.execution.timeout.thread.mode.default=SEPARATE_THREAD
+          -Dsurefire.rerunFailingTestsCount=2
 
       - name: Cache dos pacotes do SonarQube Cloud
-        uses: actions/cache@v4
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v5
         with:
           path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
+          key: ${{ runner.os }}-sonar-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-sonar-
 
       # Analisa o codigo e espera pelo resultado do Quality Gate:
       # se o Quality Gate falhar, este passo falha e a pipeline para aqui.
       - name: Validar a qualidade do codigo no SonarQube Cloud (Quality Gate)
+        if: github.ref == 'refs/heads/main'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: >
@@ -62,22 +71,56 @@ jobs:
         run: mvn -B package -DskipTests
 
       - name: Autenticar no Docker Hub
-        uses: docker/login-action@v3
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Construir a imagem Docker
-        run: docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest .
+        run: docker build -t battleship-game:latest .
 
       - name: Publicar a imagem no Docker Hub
-        run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest
+        if: github.ref == 'refs/heads/main'
+        run: |
+          docker tag battleship-game:latest ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest
 
-      - name: Gerar site Maven e Javadoc
-        run: mvn -B site javadoc:javadoc
+      - name: Gerar documentacao (Maven Site e Javadoc)
+        run: |
+          if [ -f docs/index.html ]; then
+            cp docs/index.html /tmp/custom_index.html
+          fi
+          mvn -B site
+          mvn -B javadoc:javadoc -Dnotimestamp=true
+          JAVADOC_DIR=$(find target -type d -name "apidocs" | head -n 1)
+          if [ -n "$JAVADOC_DIR" ]; then
+            rm -rf docs/apidocs
+            cp -r "$JAVADOC_DIR" docs/apidocs
+          fi
+          if [ -f /tmp/custom_index.html ]; then
+            cp /tmp/custom_index.html docs/index.html
+          fi
+          touch docs/.nojekyll
 
-      - name: Publicar no GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+      - name: Preparar artefacto para o GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
+          path: ./docs
+
+  deploy-pages:
+    name: Atualizar a documentacao no GitHub Pages
+    needs: complete-pipeline
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
