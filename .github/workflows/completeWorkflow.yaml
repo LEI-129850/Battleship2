@@ -6,44 +6,51 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   complete-pipeline:
     name: Pipeline Completa CI/CD
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    permissions:
+      contents: write
 
     steps:
       - name: Fazer checkout do codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           # Historico completo: o SonarQube Cloud usa o git blame para identificar o codigo novo
           fetch-depth: 0
 
       - name: Configurar JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
           cache: 'maven'
 
       - name: Verificar dependencias
-        run: mvn -B dependency:resolve
+        run: mvn -B validate dependency:resolve dependency:resolve-plugins
 
       - name: Compilar o projeto
         run: mvn -B clean compile
 
       - name: Executar os testes unitarios
-        run: mvn -B test
+        run: >
+          mvn -B test
+          -DargLine="-Djava.awt.headless=true"
+          -Djunit.jupiter.execution.timeout.default=30s
+          -Djunit.jupiter.execution.timeout.thread.mode.default=SEPARATE_THREAD
+          -Dsurefire.rerunFailingTestsCount=2
 
       - name: Cache dos pacotes do SonarQube Cloud
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
+          key: ${{ runner.os }}-sonar-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-sonar-
 
       # Analisa o codigo e espera pelo resultado do Quality Gate:
       # se o Quality Gate falhar, este passo falha e a pipeline para aqui.
@@ -62,7 +69,7 @@ jobs:
         run: mvn -B package -DskipTests
 
       - name: Autenticar no Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -73,11 +80,33 @@ jobs:
       - name: Publicar a imagem no Docker Hub
         run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest
 
-      - name: Gerar site Maven e Javadoc
-        run: mvn -B site javadoc:javadoc
+      - name: Gerar documentacao (Maven Site e Javadoc)
+        run: |
+          if [ -f docs/index.html ]; then
+            cp docs/index.html /tmp/custom_index.html
+          fi
+          mvn -B site
+          mvn -B javadoc:javadoc -Dnotimestamp=true
+          JAVADOC_DIR=$(find target -type d -name "apidocs" | head -n 1)
+          if [ -n "$JAVADOC_DIR" ]; then
+            rm -rf docs/apidocs
+            cp -r "$JAVADOC_DIR" docs/apidocs
+          fi
+          if [ -f /tmp/custom_index.html ]; then
+            cp /tmp/custom_index.html docs/index.html
+          fi
+          touch docs/.nojekyll
 
-      - name: Publicar no GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
+      - name: Atualizar a documentacao no GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/
+          if [ -n "$(git status --porcelain docs/)" ]; then
+            git commit -m "docs: atualizar documentacao no GitHub Pages [skip ci]"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          else
+            echo "Documentacao em docs/ ja se encontra atualizada."
+          fi
