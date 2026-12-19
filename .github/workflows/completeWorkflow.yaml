@@ -6,7 +6,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pages: write
+  id-token: write
 
 jobs:
   complete-pipeline:
@@ -71,4 +73,11 @@ jobs:
       - name: Publicar a imagem no Docker Hub
         run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/battleship-game:latest
 
-      # TODO (Pessoa 3): Atualizar a documentacao no GitHub Pages
+      - name: Gerar site Maven e Javadoc
+        run: mvn -B site javadoc:javadoc
+
+      - name: Publicar no GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
