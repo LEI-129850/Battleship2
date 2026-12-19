@@ -6,6 +6,37 @@
 
 > A modern take on the classic naval warfare game, designed for the XVII century setting with updated software engineering patterns.
 
+## 🌐 Jogo online
+
+**URL público (SnapDeploy):** **https://battleship2-5e0ab.containers.snapdeploy.app**
+
+O jogo corre num contentor criado a partir da imagem [`lei129830a/battleship-game:latest`](https://hub.docker.com/r/lei129830a/battleship-game) do Docker Hub.
+
+### Como testar
+
+A aplicação é um **servidor REST** (não tem página inicial), por isso abrir o URL no browser mostra uma página de erro 404 — é normal.
+
+1. **Acordar o servidor:** no plano gratuito, o contentor adormece ao fim de ~15 minutos sem pedidos. Abra primeiro o URL no browser e espere 60–90 segundos até deixar de aparecer a página *"Waking up your container..."*.
+2. **Registar um jogador** (devolve um `gameId`):
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "https://battleship2-5e0ab.containers.snapdeploy.app/register" -ContentType "application/json" -Body '{"playerName":"teste","callbackUrl":"http://example.com/cb"}'
+   ```
+
+   ```bash
+   curl -X POST https://battleship2-5e0ab.containers.snapdeploy.app/register -H "Content-Type: application/json" -d '{"playerName":"teste","callbackUrl":"http://example.com/cb"}'
+   ```
+
+3. **Disparar 3 tiros por turno** (substituir `GAME_ID` pelo `gameId` do passo anterior; linhas `A`–`J`, colunas `1`–`10`):
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "https://battleship2-5e0ab.containers.snapdeploy.app/game/GAME_ID/shots" -ContentType "application/json" -Body '{"shots":[{"row":"A","column":1},{"row":"B","column":2},{"row":"C","column":3}]}'
+   ```
+
+   A resposta indica o resultado de cada tiro (`MISS`, `HIT`, `SUNK`, `REPEATED` ou `INVALID`), os navios que restam e o estado do jogo. Depois de cada turno, o servidor envia os seus tiros para o `callbackUrl` indicado no registo.
+
+Encontrou um problema? Abra uma [issue](https://github.com/LEI-129850/Battleship2/issues) com **Passos para Reproduzir**, **Comportamento Esperado**, **Comportamento Atual** e **Ambiente de Teste**.
+
 
 ## Videos das Features Criadas
 

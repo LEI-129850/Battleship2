@@ -126,7 +126,8 @@
     <img src="https://github.com/LEI-129850/Battleship2/actions/workflows/maven.yml/badge.svg" alt="Java CI with Maven">
   </div>
   <div class="cta">
-    <a class="btn btn-primary" href="apidocs/index.html">📚 Javadoc (API)</a>
+    <a class="btn btn-primary" href="#online">🌐 Jogar online</a>
+    <a class="btn btn-ghost" href="apidocs/index.html">📚 Javadoc (API)</a>
     <a class="btn btn-ghost" href="project-info.html">🧾 Relatórios Maven</a>
     <a class="btn btn-ghost" href="https://github.com/LEI-129850/Battleship2">💻 Repositório GitHub</a>
   </div>
@@ -134,6 +135,7 @@
 
 <nav aria-label="Secções">
   <ul>
+    <li><a href="#online">Jogo online</a></li>
     <li><a href="#videos">Vídeos</a></li>
     <li><a href="#actions">GitHub Actions</a></li>
     <li><a href="#prompt">Prompt da AI</a></li>
@@ -149,6 +151,27 @@
 </nav>
 
 <main>
+
+  <section id="online">
+    <h2>🌐 Jogo online</h2>
+    <p><strong>URL público (SnapDeploy):</strong>
+      <a href="https://battleship2-5e0ab.containers.snapdeploy.app" target="_blank" rel="noopener"><strong>https://battleship2-5e0ab.containers.snapdeploy.app</strong></a></p>
+    <p>O jogo corre num contentor criado a partir da imagem
+      <a href="https://hub.docker.com/r/lei129830a/battleship-game" target="_blank" rel="noopener"><code>lei129830a/battleship-game:latest</code></a> do Docker Hub.</p>
+
+    <h3>Como testar</h3>
+    <p>A aplicação é um <strong>servidor REST</strong> (não tem página inicial), por isso abrir o URL no browser mostra uma página de erro 404 — é normal.</p>
+    <ol>
+      <li><strong>Acordar o servidor:</strong> no plano gratuito, o contentor adormece ao fim de ~15 minutos sem pedidos. Abra primeiro o URL no browser e espere 60–90 segundos até deixar de aparecer a página <em>"Waking up your container..."</em>.</li>
+      <li><strong>Registar um jogador</strong> (devolve um <code>gameId</code>):
+        <pre><code>Invoke-RestMethod -Method Post -Uri "https://battleship2-5e0ab.containers.snapdeploy.app/register" -ContentType "application/json" -Body '{"playerName":"teste","callbackUrl":"http://example.com/cb"}'</code></pre>
+        <pre><code>curl -X POST https://battleship2-5e0ab.containers.snapdeploy.app/register -H "Content-Type: application/json" -d '{"playerName":"teste","callbackUrl":"http://example.com/cb"}'</code></pre></li>
+      <li><strong>Disparar 3 tiros por turno</strong> (substituir <code>GAME_ID</code> pelo <code>gameId</code> do passo anterior; linhas <code>A</code>–<code>J</code>, colunas <code>1</code>–<code>10</code>):
+        <pre><code>Invoke-RestMethod -Method Post -Uri "https://battleship2-5e0ab.containers.snapdeploy.app/game/GAME_ID/shots" -ContentType "application/json" -Body '{"shots":[{"row":"A","column":1},{"row":"B","column":2},{"row":"C","column":3}]}'</code></pre>
+        A resposta indica o resultado de cada tiro (<code>MISS</code>, <code>HIT</code>, <code>SUNK</code>, <code>REPEATED</code> ou <code>INVALID</code>), os navios que restam e o estado do jogo. Depois de cada turno, o servidor envia os seus tiros para o <code>callbackUrl</code> indicado no registo.</li>
+    </ol>
+    <p class="tip">Encontrou um problema? Abra uma <a href="https://github.com/LEI-129850/Battleship2/issues" target="_blank" rel="noopener">issue</a> com <strong>Passos para Reproduzir</strong>, <strong>Comportamento Esperado</strong>, <strong>Comportamento Atual</strong> e <strong>Ambiente de Teste</strong>.</p>
+  </section>
 
   <section id="videos">
     <h2>🎬 Vídeos das Features Criadas</h2>
