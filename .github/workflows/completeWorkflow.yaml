@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Fazer checkout do codigo
         uses: actions/checkout@v4
+        with:
+          # Historico completo: o SonarQube Cloud usa o git blame para identificar o codigo novo
+          fetch-depth: 0
 
       - name: Configurar JDK 21
         uses: actions/setup-java@v4
@@ -33,7 +36,25 @@ jobs:
       - name: Executar os testes unitarios
         run: mvn -B test
 
-      # TODO (Pessoa 2): Validar a qualidade do codigo no SonarQube Cloud (Quality Gate)
+      - name: Cache dos pacotes do SonarQube Cloud
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      # Analisa o codigo e espera pelo resultado do Quality Gate:
+      # se o Quality Gate falhar, este passo falha e a pipeline para aqui.
+      - name: Validar a qualidade do codigo no SonarQube Cloud (Quality Gate)
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=lei-129850
+          -Dsonar.projectKey=LEI-129850_Battleship2
+          -Dsonar.qualitygate.wait=true
+          -Dsonar.qualitygate.timeout=300
 
       - name: Empacotar aplicacao JAR
         run: mvn -B package -DskipTests
