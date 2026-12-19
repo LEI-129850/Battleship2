@@ -178,6 +178,8 @@
 				<configuration>
 					<source>${maven.compiler.source}</source>
 					<target>${maven.compiler.target}</target>
+					<!-- Guarda os nomes dos parametros no bytecode: o Spring Boot 3.2+ precisa disto para @PathVariable/@RequestParam sem nome explicito -->
+					<parameters>true</parameters>
 				</configuration>
 			</plugin>
 
